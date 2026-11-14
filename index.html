@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-slate-950 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Escáner Móvil de Facturas DGI Panamá | PWA</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tesseract.js CDN para OCR autónomo en el navegador (GitHub Pages / Móvil) -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #0b1120; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #334155; }
+        .dropzone-active { border-color: #14b8a6; background-color: rgba(20, 184, 166, 0.08); }
+    </style>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Escáner DGI">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#020617">
+</head>
+<body class="min-h-full font-sans antialiased bg-slate-950 text-slate-100 pb-16">
+
+    <!-- Header Principal -->
+    <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-teal-950 text-teal-400 border border-teal-800">
+                        ESCÁNER & DIGITALIZACIÓN DE FACTURAS
+                    </span>
+                    <span id="envBadge" class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-950 text-blue-400 border border-blue-800">
+                        Detectando entorno...
+                    </span>
+                    <span class="text-xs font-mono text-slate-400">📷 Cámara Móvil • JPG • PNG</span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white mt-1">
+                    Cargar Factura desde Imagen <span class="text-teal-400 font-mono">JPG / Foto</span>
+                </h1>
+                <p class="text-xs text-slate-400 mt-0.5">
+                    Extrae comercios, productos, cantidades e importes de recibos físicos panameños con OCR y los integra al presupuesto.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono text-slate-300">
+                    Facturas Digitalizadas: <strong class="text-teal-400 font-bold" id="badgeScannedCount">0</strong>
+                </span>
+                <button type="button" onclick="document.getElementById('cameraInput').click()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-teal-300 border border-teal-800/60 transition flex items-center gap-1.5 shadow sm:hidden">
+                    <span>📷</span> Tomar Foto
+                </button>
+                <button type="button" onclick="document.getElementById('fileInput').click()" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-500 text-white transition flex items-center gap-1.5 shadow">
+                    <span>📤</span> Subir JPG
+                </button>
+                <button type="button" onclick="openGitHubSyncModal()" title="Configurar Sincronización GitHub" class="px-2.5 py-1.5 rounded-lg text-xs font-mono bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition flex items-center gap-1">
+                    <span>⚙️</span> GitHub
+                </button>
+            </div>
+        </div>
+
+        <!-- Barra de Estado PWA Autónoma -->
+        <nav class="bg-slate-900/90 border-t border-slate-800/80">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between py-2 text-xs font-mono text-slate-400 gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span class="text-slate-300">Escáner Autónomo en Móvil</span>
+                    <span class="text-slate-600 hidden sm:inline">|</span>
+                    <span class="text-teal-400 hidden sm:inline">Tesseract.js WASM (Español)</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="openGitHubSyncModal()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 transition flex items-center gap-1.5 shadow">
+                        <span>🐙</span> Sincronizar con GitHub Privado
+                    </button>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-8">
+
+        <!-- ALERTA TRANQUILA / GUÍA OPERATIVA -->
+        <div class="rounded-xl border border-teal-500/30 bg-slate-900/80 p-5 shadow-sm space-y-2">
+            <div class="flex items-center gap-2">
+                <span class="text-lg">💡</span>
+                <h2 class="text-sm font-bold text-white uppercase tracking-wider font-mono">
+                    Digitalización Inteligente Multi-Entorno (Local & GitHub Pages)
+                </h2>
+                <span class="ml-auto px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-teal-950 text-teal-300 border border-teal-800">[Certeza]</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+                Este escáner funciona de forma híbrida: <strong>en tu servidor local</strong> usa el motor OCR nativo de Windows para máxima velocidad; 
+                <strong>desde GitHub Pages o en tu móvil</strong> ejecuta OCR autónomo en WebAssembly (Tesseract.js) dentro del navegador sin necesidad de servidores.
+                Toma la foto recta y con buena luz para que los códigos de barra y precios de Super Carnes, Super 99 o Rey se reconozcan con precisión.
+            </p>
+            <div class="flex flex-wrap items-center gap-4 pt-1 text-[11px] text-slate-400 font-mono">
+                <span class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span> 1. Captura o sube la foto
+                </span>
+                <span class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-teal-400"></span> 2. El OCR extrae comercio, fecha e ítems
+                </span>
+                <span class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-blue-400"></span> 3. Ajustas o confirmas en la tabla
+                </span>
+                <span class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span> 4. Guardas o sincronizas con GitHub
+                </span>
+            </div>
+        </div>
+
+        <!-- GRID PRINCIPAL: 2 COLUMNAS (IZQ: IMAGEN Y CONTROLES | DER: FORMULARIO Y TABLA) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+            <!-- COLUMNA IZQUIERDA: ZONA DE CARGA & VISUALIZADOR (5 COLS) -->
+            <div class="lg:col-span-5 space-y-4">
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm">
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                        <span class="text-xs font-bold text-slate-300 uppercase tracking-wider font-mono flex items-center gap-1.5">
+                            <span>📷</span> Imagen de Factura
+                        </span>
+                        <div class="flex items-center gap-2">
+                            <input type="file" id="fileInput" accept="image/*" class="hidden" onchange="handleFileSelect(event)">
+                            <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleFileSelect(event)">
+                            <button type="button" onclick="document.getElementById('cameraInput').click()" class="text-[11px] font-mono text-teal-400 hover:text-teal-300 px-2 py-1 bg-slate-800 rounded border border-slate-700">
+                                📱 Cámara
+                            </button>
+                            <button type="button" onclick="document.getElementById('fileInput').click()" class="text-[11px] font-mono text-slate-300 hover:text-white px-2 py-1 bg-slate-800 rounded border border-slate-700">
+                                📁 Archivo
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Drop Zone -->
+                    <div id="dropZone" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)"
+                         class="mt-4 border-2 border-dashed border-slate-700 hover:border-teal-500 rounded-xl p-8 text-center cursor-pointer transition flex flex-col items-center justify-center min-h-[300px]"
+                         onclick="document.getElementById('fileInput').click()">
+                        <div class="w-16 h-16 rounded-full bg-slate-800 flex items-center justify-center text-3xl mb-3 border border-slate-700">
+                            🧾
+                        </div>
+                        <p class="text-sm font-semibold text-slate-200">
+                            Arrastra aquí tu foto de factura
+                        </p>
+                        <p class="text-xs text-slate-400 mt-1">
+                            o haz clic para seleccionar archivo JPG, JPEG o PNG
+                        </p>
+                        <div class="mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-teal-950/70 border border-teal-800 text-[11px] text-teal-300 font-mono">
+                            <span>✨</span> DGI Factura Fiscal Panameña
+                        </div>
+                    </div>
+
+                    <!-- Vista Previa de Imagen con Controles de Rotación -->
+                    <div id="previewCard" class="hidden mt-4 space-y-3">
+                        <div class="relative bg-slate-950 border border-slate-800 rounded-lg overflow-hidden flex items-center justify-center max-h-[500px]">
+                            <img id="previewImg" src="" alt="Factura Preview" class="max-h-[500px] w-auto object-contain transition-transform duration-200">
+                            <div class="absolute top-2 right-2 flex items-center gap-1 bg-slate-900/90 p-1 rounded-lg border border-slate-800 backdrop-blur">
+                                <button type="button" onclick="rotateImage(-90)" title="Rotar 90° antihorario" class="p-1.5 text-slate-400 hover:text-white text-xs">
+                                    ↺
+                                </button>
+                                <button type="button" onclick="rotateImage(90)" title="Rotar 90° horario" class="p-1.5 text-slate-400 hover:text-white text-xs">
+                                    ↻
+                                </button>
+                                <button type="button" onclick="toggleContrast()" id="btnContrast" title="Filtro de Contraste B/N" class="p-1.5 text-slate-400 hover:text-white text-xs">
+                                    ◐
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Barra de Herramientas de Imagen -->
+                        <div class="flex items-center justify-between text-xs font-mono">
+                            <span id="fileNameLabel" class="text-slate-400 truncate max-w-[200px]">archivo.jpg</span>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="resetImage()" class="text-rose-400 hover:underline">
+                                    Cambiar Foto
+                                </button>
+                                <button type="button" onclick="triggerOcrScan()" id="btnOcrProcess" class="px-3 py-1 rounded bg-teal-600 hover:bg-teal-500 text-white font-bold transition flex items-center gap-1 shadow">
+                                    <span>🔍</span> <span id="btnOcrText">Escanear OCR</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Estado del Proceso OCR -->
+                <div id="ocrStatusCard" class="hidden bg-slate-900 border border-teal-500/40 rounded-xl p-4 space-y-2">
+                    <div class="flex items-center justify-between text-xs font-mono">
+                        <span class="text-teal-400 font-bold flex items-center gap-1.5">
+                            <span class="animate-spin inline-block">⚙️</span> Procesando Imagen...
+                        </span>
+                        <span id="ocrEngineBadge" class="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 border border-slate-700">Iniciando...</span>
+                    </div>
+                    <div class="w-full bg-slate-950 rounded-full h-2 overflow-hidden border border-slate-800">
+                        <div id="ocrProgressBar" class="bg-gradient-to-r from-teal-500 to-emerald-400 h-2 transition-all duration-300 w-1/4"></div>
+                    </div>
+                    <p id="ocrStatusMsg" class="text-[11px] text-slate-400 font-mono">
+                        Cargando motor de visión...
+                    </p>
+                </div>
+
+                <!-- Resumen de Líneas Crudas Detectadas (Depuración Colapsable) -->
+                <details class="bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs font-mono group">
+                    <summary class="cursor-pointer text-slate-400 hover:text-slate-200 flex items-center justify-between select-none">
+                        <span>📝 Ver Texto Crudo Reconocido (<span id="rawLinesCount">0</span> líneas)</span>
+                        <span class="group-open:rotate-180 transition-transform">▼</span>
+                    </summary>
+                    <div id="rawLinesContent" class="mt-3 p-3 bg-slate-950 border border-slate-800/80 rounded-lg max-h-48 overflow-y-auto text-[11px] text-slate-300 space-y-1 custom-scrollbar">
+                        <span class="text-slate-600">Aún no se ha ejecutado el escáner.</span>
+                    </div>
+                </details>
+            </div>
+
+            <!-- COLUMNA DERECHA: FORMULARIO DE FACTURA & TABLA DE ÍTEMS (7 COLS) -->
+            <div class="lg:col-span-7 space-y-6">
+
+                <!-- ENCABEZADO METADATOS DE FACTURA -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                        <h3 class="text-sm font-bold text-white uppercase tracking-wider font-mono flex items-center gap-1.5">
+                            <span>📑</span> Datos Generales del Comprobante
+                        </h3>
+                        <span class="text-[11px] font-mono text-slate-400">Verifica o ajusta antes de guardar</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
+                        <!-- Comercio -->
+                        <div>
+                            <label class="block font-mono text-slate-400 mb-1">Comercio / Emisor</label>
+                            <select id="fieldComercio" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-semibold focus:outline-none focus:border-teal-500">
+                                <option value="SUPER 99">SUPER 99</option><option value="GRUPO REY">GRUPO REY</option><option value="RIBA SMITH">RIBA SMITH</option><option value="SUPER CARNES">SUPER CARNES</option><option value="FARMACIAS ARROCHA">FARMACIAS ARROCHA</option><option value="PRICESMART">PRICESMART</option><option value="EL MACHETAZO">EL MACHETAZO</option><option value="MERCADITOS">MERCADITOS</option><option value="PEDIDOS MARKET">PEDIDOS MARKET</option><option value="OTRO COMERCIO">OTRO COMERCIO</option>
+                            </select>
+                        </div>
+
+                        <!-- Fecha -->
+                        <div>
+                            <label class="block font-mono text-slate-400 mb-1">Fecha de Emisión</label>
+                            <input type="date" id="fieldFecha" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-teal-500">
+                        </div>
+
+                        <!-- Número de Factura / Ticket -->
+                        <div>
+                            <label class="block font-mono text-slate-400 mb-1">No. Factura / Ticket</label>
+                            <input type="text" id="fieldFactura" placeholder="Ej: CAR-2026-081" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-teal-500">
+                        </div>
+
+                        <!-- Método de Pago -->
+                        <div>
+                            <label class="block font-mono text-slate-400 mb-1">Método de Pago</label>
+                            <select id="fieldMetodoPago" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-teal-500">
+                                <option value="Tarjeta de Débito (Banco General)">Tarjeta Débito (Banco General)</option>
+                                <option value="Tarjeta de Crédito (Visa/Mastercard)">Tarjeta Crédito</option>
+                                <option value="Yappy / Transferencia">Yappy / Transferencia</option>
+                                <option value="Efectivo">Efectivo</option>
+                            </select>
+                        </div>
+
+                        <!-- ITBMS -->
+                        <div>
+                            <label class="block font-mono text-slate-400 mb-1">ITBMS (7%)</label>
+                            <div class="relative">
+                                <span class="absolute left-3 top-2 text-slate-500 font-mono">$</span>
+                                <input type="number" step="0.01" id="fieldItbms" value="0.00" onchange="recalculateTotals()" class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-7 pr-3 py-2 text-white font-mono focus:outline-none focus:border-teal-500">
+                            </div>
+                        </div>
+
+                        <!-- Total Global -->
+                        <div>
+                            <label class="block font-mono text-emerald-400 font-bold mb-1">Total a Pagar</label>
+                            <div class="relative">
+                                <span class="absolute left-3 top-2 text-emerald-500 font-mono font-bold">$</span>
+                                <input type="number" step="0.01" id="fieldTotal" value="0.00" onchange="validateTotalDiff()" class="w-full bg-slate-950 border border-emerald-500/50 rounded-lg pl-7 pr-3 py-2 text-emerald-400 font-mono font-extrabold text-sm focus:outline-none focus:border-emerald-400">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TABLA INTERACTIVA DE ARTÍCULOS DETECTADOS -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-white uppercase tracking-wider font-mono flex items-center gap-1.5">
+                                <span>🛒</span> Artículos y Productos (<span id="itemsTableCount" class="text-teal-400">0</span>)
+                            </h3>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Puedes editar cantidades, nombres, categorías y precios antes de guardar.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="addNewItemRow()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-teal-300 text-xs font-mono border border-slate-700 transition flex items-center gap-1">
+                                <span>➕</span> Agregar Ítem
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto custom-scrollbar border border-slate-800/80 rounded-lg">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-950/80 text-slate-400 font-mono border-b border-slate-800 select-none">
+                                <tr>
+                                    <th class="py-2.5 px-3 w-16 text-center">Cant.</th>
+                                    <th class="py-2.5 px-3">Descripción Producto</th>
+                                    <th class="py-2.5 px-3 w-44">Categoría Presupuesto</th>
+                                    <th class="py-2.5 px-3 w-20 text-right">P. Unit</th>
+                                    <th class="py-2.5 px-3 w-24 text-right">Total</th>
+                                    <th class="py-2.5 px-2 w-10 text-center"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="itemsTableBody" class="divide-y divide-slate-800/50 font-sans">
+                                <tr>
+                                    <td colspan="6" class="py-8 text-center text-slate-500 font-mono">
+                                        No hay artículos cargados. Carga una foto de factura o haz clic en "Agregar Ítem".
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Cuadro de Conciliación y Validación de Totales -->
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pt-2 text-xs font-mono bg-slate-950/40 p-3 rounded-lg border border-slate-800">
+                        <div class="flex items-center gap-4 text-slate-400">
+                            <span>Suma de Ítems: <strong id="sumSubtotal" class="text-white">$0.00</strong></span>
+                        </div>
+                        <div id="diffWarning" class="hidden text-rose-400 text-[11px] flex items-center gap-1 font-sans">
+                            <span>⚠️</span> <span id="diffWarningText"></span>
+                        </div>
+                    </div>
+
+                    <!-- BOTÓN DE GUARDADO E INTEGRACIÓN -->
+                    <div class="pt-2 flex flex-col sm:flex-row gap-3 items-center justify-between">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" onclick="exportReceiptsAsJSON()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-mono border border-slate-700 transition flex items-center gap-1.5 shadow" title="Descargar archivo JSON con todas las facturas escaneadas">
+                                <span>📥</span> Exportar JSON
+                            </button>
+                            <button type="button" onclick="copyWhatsAppReceiptSummary()" class="px-3 py-2 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 text-xs font-mono border border-emerald-800/80 transition flex items-center gap-1.5 shadow" title="Generar texto listo para enviar por WhatsApp">
+                                <span>📱</span> Copiar WhatsApp
+                            </button>
+                        </div>
+                        <button type="button" onclick="saveReceiptToBudget()" id="btnSaveReceipt" class="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg transition flex items-center justify-center gap-2">
+                            <span>💾</span> <span>Guardar e Integrar Factura</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- HISTORIAL RECIENTE DE FACTURAS ESCANEADAS -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm space-y-3">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                        <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider font-mono flex items-center gap-1.5">
+                            <span>📚</span> Historial de Facturas Escaneadas
+                        </h4>
+                        <button type="button" onclick="loadScannedHistory()" class="text-[11px] font-mono text-teal-400 hover:underline">
+                            Refrescar
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto custom-scrollbar">
+                        <table class="w-full text-left text-xs font-mono">
+                            <thead class="text-slate-400 border-b border-slate-800 select-none">
+                                <tr>
+                                    <th class="py-2 px-3">Fecha</th>
+                                    <th class="py-2 px-3">Comercio</th>
+                                    <th class="py-2 px-3">No. Factura</th>
+                                    <th class="py-2 px-3">Ítems</th>
+                                    <th class="py-2 px-3 text-right">Total</th>
+                                    <th class="py-2 px-3">Origen</th>
+                                    <th class="py-2 px-3">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="historyTableBody" class="divide-y divide-slate-800/40 text-slate-300">
+                                <tr>
+                                    <td colspan="7" class="py-4 text-center text-slate-500">Cargando historial...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- MODAL DE CONFIGURACIÓN GITHUB SYNC -->
+    <div id="githubSyncModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-xl">🐙</span>
+                    <h3 class="text-sm font-bold text-white uppercase tracking-wider font-mono">
+                        Sincronización con Repositorio GitHub
+                    </h3>
+                </div>
+                <button type="button" onclick="closeGitHubSyncModal()" class="text-slate-400 hover:text-white text-lg">✕</button>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+                Permite a este escáner web hacer un <strong>commit directo</strong> de tus facturas escaneadas hacia el archivo 
+                <code class="text-teal-300 bg-slate-950 px-1 py-0.5 rounded font-mono">facturas_escaneadas_jpg.json</code> en GitHub,
+                incluso cuando estés usando la app desde tu móvil o fuera de casa.
+            </p>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-mono text-slate-400 mb-1">Repositorio (Usuario/Repositorio):</label>
+                    <input type="text" id="ghRepoInput" value="jgaitanm/presupuesto-familiar" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-teal-500">
+                </div>
+                <div>
+                    <label class="block font-mono text-slate-400 mb-1">Rama (Branch):</label>
+                    <input type="text" id="ghBranchInput" value="main" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-teal-500">
+                </div>
+                <div>
+                    <label class="block font-mono text-slate-400 mb-1">GitHub Personal Access Token (PAT):</label>
+                    <input type="password" id="ghTokenInput" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-teal-500">
+                    <span class="text-[10px] text-slate-500 mt-0.5 block">Solo requiere permiso <code class="text-slate-400">repo (contents:write)</code>. Se guarda de forma privada en el almacenamiento local de tu navegador.</span>
+                </div>
+            </div>
+            <div class="pt-3 border-t border-slate-800 flex items-center justify-between">
+                <button type="button" onclick="testGitHubConnection()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-teal-300 text-xs font-mono border border-slate-700">
+                    Probar Conexión
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeGitHubSyncModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs">
+                        Cancelar
+                    </button>
+                    <button type="button" onclick="saveGitHubSettings()" class="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs">
+                        Guardar Configuración
+                    </button>
+                </div>
+            </div>
+            <div id="ghStatusMsg" class="hidden text-xs font-mono p-2 rounded bg-slate-950 border border-slate-800"></div>
+        </div>
+    </div>
+
+    <!-- MODAL DE ÉXITO -->
+    <div id="successModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-emerald-500/40 rounded-2xl max-w-md w-full p-6 text-center space-y-4 shadow-2xl">
+            <div class="w-16 h-16 rounded-full bg-emerald-950/80 border border-emerald-500/50 flex items-center justify-center text-3xl mx-auto">
+                ✅
+            </div>
+            <h3 class="text-base font-bold text-white uppercase tracking-wider font-mono">
+                ¡Factura Integrada con Éxito!
+            </h3>
+            <p id="modalSuccessMsg" class="text-xs text-slate-300 leading-relaxed font-sans">
+                La factura y sus artículos se han digitalizado y registrado correctamente.
+            </p>
+            <div class="pt-2 flex items-center justify-center gap-3">
+                <button type="button" onclick="closeSuccessModal()" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition">
+                    Escanear Otra Factura
+                </button>
+                <a href="Reporte_Optimizacion_Supermercados_JLG.html" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs transition">
+                    Ver Tablero General
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT DE APLICACIÓN CON MOTOR OCR AUTÓNOMO & PARSER PANAMÁ -->
+    <script>
+        const CATEGORIAS_LIST = ["Carnes y Proteínas", "Lácteos y Huevos", "Frutas y Vegetales", "Despensa y Granos", "Pañales y Cuidado Bebé", "Fórmula y Nutrición Infantil", "Limpieza y Hogar", "Snacks y Bebidas", "Medicamentos y Salud", "Cuidado Personal e Higiene", "Comida Preparada y Delivery (Uber Eats)", "Despensa Rápida y Delivery (Pedidos Market)", "Otros y Misceláneos"];
+        const COMERCIOS_LIST = ["SUPER 99", "GRUPO REY", "RIBA SMITH", "SUPER CARNES", "FARMACIAS ARROCHA", "PRICESMART", "EL MACHETAZO", "MERCADITOS", "PEDIDOS MARKET", "OTRO COMERCIO"];
+
+        // Reglas de Categorización Determinista en Panamá
+        const CATEGORIAS_MAP = {
+            "Fórmula y Nutrición Infantil": ["similac", "enfagrow", "nan", "pediasure", "gerber", "formula", "fórmula", "klim"],
+            "Pañales y Cuidado Bebé": ["pampers", "swaddlers", "pants", "panal", "pañal", "huggies", "toallitas", "wipes", "biberon"],
+            "Medicamentos y Salud": ["valax", "blox", "sinus", "magnesia", "termometro", "alcohol", "curitas", "farmacia", "rx", "tabletas", "comprimidos", "capsulas", "jarabe"],
+            "Carnes y Proteínas": ["pechuga", "filete", "pollo", "carne", "pulpa", "costilla", "lomo", "puerco", "chuleta", "pescado", "salmon", "atun", "sardina", "jamon", "salchicha", "chorizo", "bistec", "molida", "alitas", "muslo", "pavo", "tocino", "bacon", "rincon", "babilla", "palomilla", "falda", "jarrete", "res", "cerdo"],
+            "Lácteos y Huevos": ["leche", "queso", "yogurt", "mantequilla", "crema", "natilla", "huevo", "huevos", "bonlac", "estrella azul", "chiricana", "nevada", "parmesano", "mozzarella", "cheddar", "gouda"],
+            "Despensa y Granos": ["arroz", "pasta", "fusilli", "spaghetti", "macarron", "fideo", "aceite", "oliva", "azucar", "sal", "harina", "avena", "cereal", "pan", "artesanal", "tortilla", "rimith", "bimbo", "pullman", "sopa", "mayonesa", "ketchup", "mostaza", "salsa", "frijol", "lenteja", "garbanzo", "atun", "cafe", "te", "guandu", "maiz"],
+            "Frutas y Vegetales": ["tomate", "cebolla", "zanahoria", "papa", "platano", "guineo", "aguacate", "limon", "lechuga", "apio", "pepino", "manzana", "pera", "uva", "naranja", "fresa", "sandia", "pimenton", "culantro", "perejil", "repollo", "brocoli", "coliflor", "espinaca", "champinon", "hongo", "yuca", "otoy", "ñame"],
+            "Limpieza y Hogar": ["detergente", "ariel", "tide", "cloro", "lavaplatos", "ivory", "esponja", "limpiador", "fabuloso", "ajax", "desinfectante", "bolsas", "basura", "ziploc", "servilleta", "toalla", "suavizante", "downy", "suavitel", "aluminio"],
+            "Snacks y Bebidas": ["soda", "coca", "pepsi", "sprite", "jugo", "nectar", "agua", "galleta", "oreo", "pascual", "club social", "chips", "doritos", "snack", "chocolate", "dulce", "cerveza"],
+            "Cuidado Personal e Higiene": ["jabon", "shampoo", "champu", "acondicionador", "desodorante", "crema", "dental", "colgate", "cepillo", "afeitadora", "gillette", "toallas sanitarias", "baterias", "pilas"]
+        };
+
+        function categorizarClient(desc) {
+            const descLower = (desc || '').toLowerCase();
+            for (const [cat, kws] of Object.entries(CATEGORIAS_MAP)) {
+                for (const kw of kws) {
+                    const regex = new RegExp('\\b' + kw + '\\b', 'i');
+                    if (regex.test(descLower) || descLower.includes(kw)) {
+                        return cat;
+                    }
+                }
+            }
+            return "Otros y Misceláneos";
+        }
+
+        // Correcciones fonéticas típicas del OCR sobre tickets térmicos
+        const SPELL_FIXES = [
+            [/\bKLIH\b/gi, 'KLIM'],
+            [/\bCAPNVS\b/gi, 'CARNES'],
+            [/\bCAPNES\b/gi, 'CARNES'],
+            [/\bSIJ\s*PER\s*99\b/gi, 'SUPER 99'],
+            [/\bCH[lL]R[lL]CANA\b/gi, 'CHIRICANA'],
+            [/\bARFOZ\b/gi, 'ARROZ'],
+            [/\bPERLTA\b/gi, 'PERITA'],
+            [/\bPLULLMAN\b/gi, 'PULLMAN'],
+            [/\bPECH[Uu]GA\b/gi, 'PECHUGA'],
+            [/\bF[lL]LETE\b/gi, 'FILETE'],
+            [/\bB[lL]STEC\b/gi, 'BISTEC'],
+            [/\bMOL[lL]DA\b/gi, 'MOLIDA'],
+            [/\beoo\b/gi, '800'],
+            [/\bEOO\b/gi, '800']
+        ];
+
+        function cleanOcrTextClient(text) {
+            let res = text;
+            for (const [pat, rep] of SPELL_FIXES) {
+                res = res.replace(pat, rep);
+            }
+            return res;
+        }
+
+        // Parser Determinista en JavaScript para Facturas Panameñas
+        function parsePanamaReceiptText(rawText) {
+            const rawLines = rawText.split(/\r?\n/).map(l => cleanOcrTextClient(l.trim())).filter(l => l.length > 0);
+            const fullUpper = cleanOcrTextClient(rawText).toUpperCase();
+
+            // 1. Comercio
+            let comercio = "SUPERMERCADO";
+            if (fullUpper.includes("SUPER CARNES") || fullUpper.includes("SUPERCARNES") || fullUpper.includes("CARNES DE COCLE")) {
+                comercio = "SUPER CARNES";
+            } else if (fullUpper.includes("RICAMAR") || fullUpper.includes("SUPER 99") || fullUpper.includes("SUPER99")) {
+                comercio = "SUPER 99";
+            } else if (fullUpper.includes("DON ANTONIO") || fullUpper.includes("GRUPO REY") || fullUpper.includes("REY")) {
+                comercio = "GRUPO REY";
+            } else if (fullUpper.includes("RIBA SMITH") || fullUpper.includes("RIMITH")) {
+                comercio = "RIBA SMITH";
+            } else if (fullUpper.includes("ARROCHA") || fullUpper.includes("FARMACIAS ARROCHA")) {
+                comercio = "FARMACIAS ARROCHA";
+            } else if (fullUpper.includes("PRICESMART") || fullUpper.includes("PRICE SMART")) {
+                comercio = "PRICESMART";
+            } else if (fullUpper.includes("MACHETAZO")) {
+                comercio = "EL MACHETAZO";
+            } else if (fullUpper.includes("MERCADITO") || fullUpper.includes("FRUTERIA")) {
+                comercio = "MERCADITOS";
+            }
+
+            // 2. Fecha
+            let fecha = new Date().toISOString().split('T')[0];
+            const dateMatch = fullUpper.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\b/);
+            if (dateMatch) {
+                let d = parseInt(dateMatch[1], 10);
+                let m = parseInt(dateMatch[2], 10);
+                let y = parseInt(dateMatch[3], 10);
+                if (y < 100) y += 2000;
+                if (y >= 2020 && y <= 2030 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+                    fecha = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                }
+            }
+
+            // 3. Factura / Ticket
+            let factura = "";
+            const facMatch = fullUpper.match(/(?:FACTURA|FACT|NO\.?|NUM|TICKET|SERIE)[:\s#]*([A-Z0-9\-\/]+)/);
+            if (facMatch && facMatch[1].length >= 3 && !facMatch[1].startsWith("202")) {
+                factura = facMatch[1].trim();
+            }
+            if (!factura) {
+                const cufeMatch = fullUpper.match(/\b(FE\d{10,35}[A-Z0-9\-]*)\b/);
+                if (cufeMatch) {
+                    factura = cufeMatch[1].substring(0, 16);
+                } else {
+                    const now = new Date();
+                    factura = `${comercio.substring(0, 3)}-${String(now.getMonth()+1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+                }
+            }
+
+            // 4. Identificar ventana de ítems
+            let startIdx = 0;
+            let endIdx = rawLines.length;
+            for (let i = 0; i < rawLines.length; i++) {
+                const lu = rawLines[i].toUpperCase();
+                if (lu.includes("CANT.") || lu.includes("DESCRIPCION") || lu.includes("CANT ")) startIdx = i + 1;
+                if (lu.includes("SUB-TOTAL") || lu.includes("SUBTOTAL") || lu.includes("TOTAL A PAGAR") || lu.includes("TOTAL A") || lu.includes("TOTAL IMPORTES") || lu.includes("FORMA DE COBRO")) {
+                    if (i > startIdx) {
+                        endIdx = i;
+                        break;
+                    }
+                }
+            }
+
+            const itemLines = rawLines.slice(startIdx, endIdx);
+            const IGNORE_KWS = [
+                "SUBTOTAL", "TOTAL", "ITBMS", "IMPUESTO", "GRACIAS", "BIENVENIDO", "RUC", "DV", "SUCURSAL",
+                "CAJERO", "CAJA", "TERMINAL", "PAGO", "CAMBIO", "EFECTIVO", "VISA", "MASTERCARD", "CLAVE",
+                "TARJETA", "CUFE", "DGI", "FACTURA", "FECHA", "HORA", "AUTORIZACION", "RESOLUCION", "PUNTOS",
+                "AHORRO", "DON ANTONIO", "RICAMAR", "RIBA SMITH", "SUPER 99", "PANAMA", "TEL", "FORMA DE COBRO"
+            ];
+
+            const items = [];
+            let i = 0;
+            while (i < itemLines.length) {
+                const line = itemLines[i].trim();
+                const lu = line.toUpperCase();
+                if (!line || lu.includes("CANT.") || lu.includes("DESCRIPCION") || lu.includes("TOTAL")) {
+                    i++;
+                    continue;
+                }
+
+                // Caso 1: Código de barras (8 a 14 dígitos)
+                if (/^\d{8,14}$/.test(line)) {
+                    if (i + 1 < itemLines.length) {
+                        const descCandidate = itemLines[i+1].trim();
+                        const descCandidateU = descCandidate.toUpperCase();
+                        if (!IGNORE_KWS.some(bad => descCandidateU.includes(bad)) && descCandidate.length >= 3 && !/^[\d\.,\s\%\$\-]+$/.test(descCandidate)) {
+                            let foundPrice = 0.0;
+                            let foundCant = 1.0;
+                            let nextPtr = i + 2;
+                            while (nextPtr < Math.min(i + 6, itemLines.length)) {
+                                const candLine = itemLines[nextPtr].trim();
+                                const qtyMatch = candLine.match(/(\d+(?:[\.,]\d+)?)\s*[xX\*]\s*(\d+[\.,]\d{2})/);
+                                if (qtyMatch) {
+                                    foundCant = parseFloat(qtyMatch[1].replace(',', '.'));
+                                    foundPrice = parseFloat(qtyMatch[2].replace(',', '.'));
+                                    nextPtr++;
+                                    continue;
+                                }
+                                const pMatch = candLine.match(/\b(\d+[\.,]\d{2})\b/);
+                                if (pMatch) {
+                                    const val = parseFloat(pMatch[1].replace(',', '.'));
+                                    if (val > 0) {
+                                        foundPrice = val;
+                                        nextPtr++;
+                                        break;
+                                    }
+                                }
+                                nextPtr++;
+                            }
+
+                            if (foundPrice > 0) {
+                                const totItem = foundCant > 1 ? Math.round(foundCant * foundPrice * 100) / 100 : foundPrice;
+                                const puItem = foundCant === 1 ? foundPrice : Math.round((totItem / foundCant) * 100) / 100;
+                                items.push({
+                                    cant: foundCant,
+                                    desc: descCandidate.toUpperCase(),
+                                    pu: puItem,
+                                    total: totItem,
+                                    cat: categorizarClient(descCandidate)
+                                });
+                                i = nextPtr;
+                                continue;
+                            }
+                        }
+                    }
+                }
+
+                // Caso 2: Formato estándar 1 línea (ej: "1x LECHE CHIRICANA 1.73")
+                const singleMatch = line.match(/^(?:(\d+(?:[\.,]\d+)?)\s*(?:[xX\*]\s*)?)?([A-Za-z0-9\s\.\-\/\%]{3,40}?)\s+(\d+[\.,]\d{2})(?:\s*[A-Z])?$/);
+                if (singleMatch) {
+                    const cant = singleMatch[1] ? parseFloat(singleMatch[1].replace(',', '.')) : 1.0;
+                    const desc = singleMatch[2].trim();
+                    const tot = parseFloat(singleMatch[3].replace(',', '.'));
+                    const pu = cant > 0 ? Math.round((tot / cant) * 100) / 100 : tot;
+                    if (!IGNORE_KWS.some(bad => desc.toUpperCase().includes(bad)) && tot > 0 && desc.length >= 3 && !/^[\d\.,\s\%\$\-]+$/.test(desc)) {
+                        items.push({
+                            cant: cant,
+                            desc: desc.toUpperCase(),
+                            pu: pu,
+                            total: tot,
+                            cat: categorizarClient(desc)
+                        });
+                        i++;
+                        continue;
+                    }
+                }
+
+                // Caso 3: Descripción aquí y precio en línea siguiente
+                if (line.length >= 4 && !IGNORE_KWS.some(bad => lu.includes(bad)) && !/^[\d\.,\s\%\$\-]+$/.test(line)) {
+                    if (i + 1 < itemLines.length) {
+                        const nextCand = itemLines[i+1].trim();
+                        const pCand = nextCand.match(/^\s*(\d+[\.,]\d{2})(?:\s*[A-Z])?$/);
+                        if (pCand) {
+                            const priceVal = parseFloat(pCand[1].replace(',', '.'));
+                            if (priceVal > 0 && priceVal < 5000) {
+                                items.push({
+                                    cant: 1.0,
+                                    desc: line.toUpperCase(),
+                                    pu: priceVal,
+                                    total: priceVal,
+                                    cat: categorizarClient(line)
+                                });
+                                i += 2;
+                                continue;
+                            }
+                        }
+                    }
+                }
+
+                i++;
+            }
+
+            // 5. Totales
+            let total = 0.0;
+            const postLines = rawLines.slice(endIdx);
+            const moneyValues = [];
+            for (const pl of postLines) {
+                const matches = pl.match(/\b(\d+[\.,]\d{2})\b/g);
+                if (matches) {
+                    for (const m of matches) {
+                        const val = parseFloat(m.replace(',', '.'));
+                        if (val > 0 && val < 5000) moneyValues.push(val);
+                    }
+                }
+            }
+            if (moneyValues.length > 0) {
+                total = Math.max(...moneyValues);
+            } else if (items.length > 0) {
+                total = items.reduce((acc, it) => acc + it.total, 0);
+            }
+
+            let itbms = 0.0;
+            for (const pl of postLines) {
+                if (pl.toUpperCase().includes("ITBMS") || pl.toUpperCase().includes("7%")) {
+                    const m = pl.match(/\b(\d+[\.,]\d{2})\b/);
+                    if (m) {
+                        itbms = parseFloat(m[1].replace(',', '.'));
+                        break;
+                    }
+                }
+            }
+
+            return {
+                comercio: comercio,
+                fecha: fecha,
+                factura: factura,
+                items: items,
+                itbms: itbms,
+                total: total,
+                raw_lines: rawLines
+            };
+        }
+
+        // ESTADO GLOBAL DE LA APLICACIÓN
+        let currentFile = null;
+        let currentBase64 = null;
+        let currentRotation = 0;
+        let isHighContrast = false;
+        let parsedItems = [];
+        let tempServerFileName = null;
+        let isLocalBackend = false;
+
+        // Comprobar entorno al iniciar
+        async function detectEnvironment() {
+            const envBadge = document.getElementById('envBadge');
+            const isLocalHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+            
+            if (isLocalHost) {
+                try {
+                    const check = await fetch('/api/scanned-receipts', { method: 'GET' });
+                    if (check.ok) {
+                        isLocalBackend = true;
+                        envBadge.innerText = '⚡ Servidor Local Activo';
+                        envBadge.className = 'inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-800';
+                        return;
+                    }
+                } catch (e) {}
+            }
+
+            isLocalBackend = false;
+            envBadge.innerText = '🌐 Modo GitHub / Móvil (WASM OCR Autónomo)';
+            envBadge.className = 'inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-950 text-blue-300 border border-blue-800';
+        }
+
+        // MANEJO DE ARCHIVOS Y CÁMARA
+        function handleFileSelect(evt) {
+            const file = evt.target.files[0];
+            if (file) loadFile(file);
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            document.getElementById('dropZone').classList.add('dropzone-active');
+        }
+
+        function handleDragLeave(e) {
+            e.preventDefault();
+            document.getElementById('dropZone').classList.remove('dropzone-active');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            document.getElementById('dropZone').classList.remove('dropzone-active');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                loadFile(e.dataTransfer.files[0]);
+            }
+        }
+
+        function loadFile(file) {
+            currentFile = file;
+            currentRotation = 0;
+            isHighContrast = false;
+            document.getElementById('fileNameLabel').innerText = file.name;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                currentBase64 = e.target.result;
+                const img = document.getElementById('previewImg');
+                img.src = currentBase64;
+                img.style.transform = 'rotate(0deg)';
+                img.style.filter = 'none';
+
+                document.getElementById('dropZone').classList.add('hidden');
+                document.getElementById('previewCard').classList.remove('hidden');
+
+                // Disparo automático de escaneo
+                triggerOcrScan();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function rotateImage(deg) {
+            currentRotation = (currentRotation + deg) % 360;
+            if (currentRotation < 0) currentRotation += 360;
+            document.getElementById('previewImg').style.transform = `rotate(${currentRotation}deg)`;
+        }
+
+        function toggleContrast() {
+            isHighContrast = !isHighContrast;
+            document.getElementById('previewImg').style.filter = isHighContrast ? 'grayscale(100%) contrast(180%)' : 'none';
+        }
+
+        function getProcessedImageData() {
+            try {
+                const img = document.getElementById('previewImg');
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                const isRot90or270 = (currentRotation === 90 || currentRotation === 270);
+                const nw = img.naturalWidth || img.width || 800;
+                const nh = img.naturalHeight || img.height || 1200;
+
+                canvas.width = isRot90or270 ? nh : nw;
+                canvas.height = isRot90or270 ? nw : nh;
+
+                ctx.translate(canvas.width / 2, canvas.height / 2);
+                ctx.rotate((currentRotation * Math.PI) / 180);
+                if (isHighContrast) {
+                    ctx.filter = 'grayscale(100%) contrast(180%)';
+                }
+                ctx.drawImage(img, -nw / 2, -nh / 2);
+                return canvas.toDataURL('image/jpeg', 0.95);
+            } catch (e) {
+                console.warn('Canvas export fallback:', e);
+                return currentBase64;
+            }
+        }
+
+        function resetImage() {
+            currentFile = null;
+            currentBase64 = null;
+            tempServerFileName = null;
+            document.getElementById('previewCard').classList.add('hidden');
+            document.getElementById('dropZone').classList.remove('hidden');
+            document.getElementById('fileInput').value = '';
+            document.getElementById('cameraInput').value = '';
+        }
+
+        // MOTOR DE ESCANEO OCR HÍBRIDO (LOCAL WINDOWS OCR / GITHUB WASM OCR)
+        async function triggerOcrScan() {
+            if (!currentBase64) return;
+
+            const statusCard = document.getElementById('ocrStatusCard');
+            const statusMsg = document.getElementById('ocrStatusMsg');
+            const progressBar = document.getElementById('ocrProgressBar');
+            const btnText = document.getElementById('btnOcrText');
+            const engineBadge = document.getElementById('ocrEngineBadge');
+
+            statusCard.classList.remove('hidden');
+            btnText.innerText = 'Escaneando...';
+            progressBar.style.width = '25%';
+
+            const payloadImage = getProcessedImageData();
+
+            // Intento 1: Servidor Local (Windows OCR) si está disponible
+            if (isLocalBackend) {
+                try {
+                    statusMsg.innerText = 'Enviando al motor OCR nativo de Windows (ultra rápido)...';
+                    engineBadge.innerText = 'Windows Native OCR';
+                    progressBar.style.width = '50%';
+
+                    const res = await fetch('/api/ocr-receipt', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            image_base64: payloadImage,
+                            filename: currentFile ? currentFile.name : 'factura.jpg'
+                        })
+                    });
+
+                    if (res.ok) {
+                        const data = await res.json();
+                        progressBar.style.width = '100%';
+                        statusMsg.innerText = '¡Extracción exitosa con OCR Local!';
+                        engineBadge.innerText = 'Windows OCR: OK';
+                        engineBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono bg-teal-950 text-teal-400 border border-teal-800';
+                        tempServerFileName = data.temp_file || null;
+                        populateFormFromOcr(data);
+                        setTimeout(() => { statusCard.classList.add('hidden'); }, 3500);
+                        btnText.innerText = 'Re-escanear Factura';
+                        return;
+                    }
+                } catch (e) {
+                    console.log('Fallo local, pasando a WASM OCR...', e);
+                }
+            }
+
+            // Intento 2: Tesseract.js WebAssembly en el Navegador (GitHub Pages / Offline)
+            try {
+                statusMsg.innerText = 'Inicializando OCR en el navegador (WebAssembly Tesseract en Español)...';
+                engineBadge.innerText = 'Tesseract.js WASM';
+                engineBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono bg-blue-950 text-blue-300 border border-blue-800';
+                progressBar.style.width = '40%';
+
+                const worker = await Tesseract.createWorker('spa');
+                
+                statusMsg.innerText = 'Reconociendo caracteres y números de la factura...';
+                progressBar.style.width = '70%';
+
+                const ret = await worker.recognize(payloadImage);
+                await worker.terminate();
+
+                progressBar.style.width = '95%';
+                statusMsg.innerText = 'Analizando estructura fiscal panameña...';
+
+                const parsed = parsePanamaReceiptText(ret.data.text);
+                progressBar.style.width = '100%';
+                statusMsg.innerText = `¡Completado! Se identificó ${parsed.comercio} (${parsed.items.length} artículos).`;
+
+                populateFormFromOcr(parsed);
+                setTimeout(() => { statusCard.classList.add('hidden'); }, 3500);
+            } catch (err) {
+                statusMsg.innerText = 'Error en reconocimiento automático. Ingresa los datos manualmente.';
+                console.error('OCR Error:', err);
+            } finally {
+                btnText.innerText = 'Re-escanear Factura';
+            }
+        }
+
+        function populateFormFromOcr(data) {
+            if (data.comercio) {
+                const sel = document.getElementById('fieldComercio');
+                let found = false;
+                for (let i = 0; i < sel.options.length; i++) {
+                    if (sel.options[i].value === data.comercio) {
+                        sel.selectedIndex = i;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found && data.comercio) {
+                    const opt = new Option(data.comercio, data.comercio);
+                    sel.add(opt);
+                    sel.value = data.comercio;
+                }
+            }
+
+            if (data.fecha) document.getElementById('fieldFecha').value = data.fecha;
+            if (data.factura) document.getElementById('fieldFactura').value = data.factura;
+            if (data.itbms !== undefined) document.getElementById('fieldItbms').value = Number(data.itbms).toFixed(2);
+            if (data.total !== undefined) document.getElementById('fieldTotal').value = Number(data.total).toFixed(2);
+
+            const rawLines = data.raw_lines || [];
+            document.getElementById('rawLinesCount').innerText = rawLines.length;
+            const rawContainer = document.getElementById('rawLinesContent');
+            if (rawLines.length > 0) {
+                rawContainer.innerHTML = rawLines.map((l, idx) => 
+                    `<div class="flex items-start gap-2 hover:bg-slate-800/80 p-0.5 rounded">
+                        <span class="text-slate-600 select-none w-6 text-right">${idx+1}</span>
+                        <span class="text-slate-200">${l}</span>
+                    </div>`
+                ).join('');
+            } else {
+                rawContainer.innerHTML = '<span class="text-slate-500">No se detectaron líneas de texto.</span>';
+            }
+
+            parsedItems = data.items || [];
+            renderItemsTable();
+            recalculateTotals();
+        }
+
+        // RENDERIZADO DE TABLA DE ÍTEMS
+        function renderItemsTable() {
+            const tbody = document.getElementById('itemsTableBody');
+            document.getElementById('itemsTableCount').innerText = parsedItems.length;
+
+            if (parsedItems.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="py-8 text-center text-slate-500 font-mono">
+                            No hay artículos cargados. Carga una foto JPG o haz clic en "Agregar Ítem".
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            tbody.innerHTML = '';
+            parsedItems.forEach((it, idx) => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-800/40 transition border-b border-slate-800/40';
+
+                let catOptions = CATEGORIAS_LIST.map(c => 
+                    `<option value="${c}" ${c === it.cat ? 'selected' : ''}>${c}</option>`
+                ).join('');
+
+                tr.innerHTML = `
+                    <td class="py-2 px-3">
+                        <input type="number" step="0.01" min="0.01" value="${it.cant}" 
+                            onchange="updateItemField(${idx}, 'cant', this.value)"
+                            class="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-xs font-mono text-white text-center focus:ring-1 focus:ring-teal-500">
+                    </td>
+                    <td class="py-2 px-3">
+                        <input type="text" value="${it.desc}" 
+                            onchange="updateItemField(${idx}, 'desc', this.value)"
+                            class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-white focus:ring-1 focus:ring-teal-500">
+                    </td>
+                    <td class="py-2 px-3">
+                        <select onchange="updateItemField(${idx}, 'cat', this.value)"
+                            class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] text-slate-300 focus:ring-1 focus:ring-teal-500">
+                            ${catOptions}
+                        </select>
+                    </td>
+                    <td class="py-2 px-3 text-right">
+                        <input type="number" step="0.01" min="0" value="${Number(it.pu).toFixed(2)}" 
+                            onchange="updateItemField(${idx}, 'pu', this.value)"
+                            class="w-20 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-xs font-mono text-white text-right focus:ring-1 focus:ring-teal-500">
+                    </td>
+                    <td class="py-2 px-3 text-right">
+                        <input type="number" step="0.01" min="0" value="${Number(it.total).toFixed(2)}" 
+                            onchange="updateItemField(${idx}, 'total', this.value)"
+                            class="w-24 bg-slate-950 border border-teal-500/40 rounded px-1.5 py-1 text-xs font-mono font-bold text-emerald-400 text-right focus:ring-1 focus:ring-teal-500">
+                    </td>
+                    <td class="py-2 px-2 text-center">
+                        <button type="button" onclick="removeItemRow(${idx})" title="Eliminar ítem" class="p-1 rounded text-slate-500 hover:text-rose-400 transition text-sm">
+                            🗑️
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function updateItemField(idx, field, value) {
+            const it = parsedItems[idx];
+            if (field === 'cant') {
+                it.cant = parseFloat(value) || 1.0;
+                it.total = Math.round(it.cant * it.pu * 100) / 100;
+            } else if (field === 'pu') {
+                it.pu = parseFloat(value) || 0.0;
+                it.total = Math.round(it.cant * it.pu * 100) / 100;
+            } else if (field === 'total') {
+                it.total = parseFloat(value) || 0.0;
+                if (it.cant > 0) it.pu = Math.round((it.total / it.cant) * 100) / 100;
+            } else {
+                it[field] = value;
+            }
+            renderItemsTable();
+            recalculateTotals();
+        }
+
+        function addNewItemRow() {
+            parsedItems.push({
+                cant: 1.0,
+                desc: 'NUEVO ARTÍCULO',
+                cat: 'Otros y Misceláneos',
+                pu: 0.0,
+                total: 0.0
+            });
+            renderItemsTable();
+        }
+
+        function removeItemRow(idx) {
+            parsedItems.splice(idx, 1);
+            renderItemsTable();
+            recalculateTotals();
+        }
+
+        function recalculateTotals() {
+            let subtotal = 0.0;
+            parsedItems.forEach(it => { subtotal += (it.total || 0); });
+            document.getElementById('sumSubtotal').innerText = '$' + subtotal.toFixed(2);
+
+            let itbms = parseFloat(document.getElementById('fieldItbms').value) || 0.0;
+            let currentTotField = parseFloat(document.getElementById('fieldTotal').value) || 0.0;
+
+            if (currentTotField <= 0 || Math.abs(currentTotField - subtotal) < 0.05) {
+                let calcTotal = subtotal + itbms;
+                document.getElementById('fieldTotal').value = calcTotal.toFixed(2);
+            }
+
+            validateTotalDiff();
+        }
+
+        function validateTotalDiff() {
+            let subtotal = 0.0;
+            parsedItems.forEach(it => { subtotal += (it.total || 0); });
+            let itbms = parseFloat(document.getElementById('fieldItbms').value) || 0.0;
+            let total = parseFloat(document.getElementById('fieldTotal').value) || 0.0;
+
+            let expected = subtotal + itbms;
+            let diff = Math.abs(expected - total);
+
+            const warnBox = document.getElementById('diffWarning');
+            const warnText = document.getElementById('diffWarningText');
+
+            if (parsedItems.length > 0 && diff > 0.08) {
+                warnBox.classList.remove('hidden');
+                warnText.innerText = `Atención: La suma calculada de artículos + ITBMS ($${expected.toFixed(2)}) difiere del Total ($${total.toFixed(2)}).`;
+            } else {
+                warnBox.classList.add('hidden');
+            }
+        }
+
+        // GUARDADO DE FACTURAS (LOCAL STORAGE + LOCAL SERVER + GITHUB SYNC)
+        function getLocalStoredReceipts() {
+            try {
+                const raw = localStorage.getItem('jlg_scanned_receipts_v1');
+                return raw ? JSON.parse(raw) : [];
+            } catch(e) {
+                return [];
+            }
+        }
+
+        function saveLocalStoredReceipts(arr) {
+            try {
+                localStorage.setItem('jlg_scanned_receipts_v1', JSON.stringify(arr));
+            } catch(e) {
+                console.warn('LocalStorage error:', e);
+            }
+        }
+
+        async function saveReceiptToBudget() {
+            const total = parseFloat(document.getElementById('fieldTotal').value) || 0.0;
+            if (total <= 0) {
+                alert('El total de la factura debe ser mayor a $0.00');
+                return;
+            }
+
+            const btn = document.getElementById('btnSaveReceipt');
+            btn.disabled = true;
+            btn.innerHTML = `<span>⏳</span><span>Guardando e integrando...</span>`;
+
+            const payload = {
+                comercio: document.getElementById('fieldComercio').value,
+                fecha: document.getElementById('fieldFecha').value || new Date().toISOString().split('T')[0],
+                factura: document.getElementById('fieldFactura').value || 'JPG-TEMP',
+                metodo_pago: document.getElementById('fieldMetodoPago').value,
+                itbms: parseFloat(document.getElementById('fieldItbms').value) || 0.0,
+                subtotal: parseFloat(document.getElementById('sumSubtotal').innerText.replace('$', '')) || total,
+                total: total,
+                items: parsedItems,
+                creado_el: new Date().toLocaleString('es-PA')
+            };
+
+            // Guardar siempre en LocalStorage (para soporte offline / móvil)
+            const localList = getLocalStoredReceipts();
+            localList.push(payload);
+            saveLocalStoredReceipts(localList);
+
+            let savedMsg = `Factura ${payload.factura} (${payload.comercio}) guardada por $${payload.total.toFixed(2)}.`;
+
+            // Si hay servidor local activo, enviar por API
+            if (isLocalBackend) {
+                try {
+                    const res = await fetch('/api/save-receipt', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            ...payload,
+                            image_base64: currentBase64,
+                            temp_file: tempServerFileName
+                        })
+                    });
+                    const resp = await res.json();
+                    if (resp.success) {
+                        savedMsg += ` Guardada en la base de datos local y recalculado el presupuesto.`;
+                    }
+                } catch (e) {
+                    console.warn('No se pudo enviar al backend local, pero quedó en almacenamiento local:', e);
+                }
+            }
+
+            // Si hay GitHub Token configurado, disparar sincronización en segundo plano
+            const ghConfig = getGitHubConfig();
+            if (ghConfig.token && ghConfig.repo) {
+                try {
+                    btn.innerHTML = `<span>🐙</span><span>Sincronizando con GitHub...</span>`;
+                    await commitToGitHub(localList, payload);
+                    savedMsg += ` ¡Y commiteada directamente a tu repositorio de GitHub!`;
+                } catch (ghErr) {
+                    console.error('Error de GitHub commit:', ghErr);
+                    savedMsg += ` (Guardada localmente; fallo commit directo a GitHub: ${ghErr.message})`;
+                }
+            }
+
+            document.getElementById('modalSuccessMsg').innerText = savedMsg;
+            document.getElementById('successModal').classList.remove('hidden');
+            loadScannedHistory();
+
+            btn.disabled = false;
+            btn.innerHTML = `<span>💾</span><span>Guardar e Integrar Factura</span>`;
+        }
+
+        function closeSuccessModal() {
+            document.getElementById('successModal').classList.add('hidden');
+            resetImage();
+            parsedItems = [];
+            renderItemsTable();
+            document.getElementById('fieldFactura').value = '';
+            document.getElementById('fieldTotal').value = '0.00';
+            document.getElementById('fieldItbms').value = '0.00';
+            recalculateTotals();
+        }
+
+        // EXPORTACIONES Y WHATSAPP
+        function exportReceiptsAsJSON() {
+            const list = getLocalStoredReceipts();
+            if (list.length === 0) {
+                alert('No hay facturas en el almacenamiento local para exportar.');
+                return;
+            }
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(list, null, 2));
+            const dlAnchor = document.createElement('a');
+            dlAnchor.setAttribute("href", dataStr);
+            dlAnchor.setAttribute("download", `facturas_escaneadas_jpg_${new Date().toISOString().split('T')[0]}.json`);
+            document.body.appendChild(dlAnchor);
+            dlAnchor.click();
+            dlAnchor.remove();
+        }
+
+        function copyWhatsAppReceiptSummary() {
+            const comercio = document.getElementById('fieldComercio').value;
+            const fecha = document.getElementById('fieldFecha').value;
+            const factura = document.getElementById('fieldFactura').value;
+            const total = document.getElementById('fieldTotal').value;
+
+            if (parsedItems.length === 0) {
+                alert('No hay artículos cargados para generar resumen.');
+                return;
+            }
+
+            let text = `🧾 *FACTURA FISCAL - ${comercio}*\n`;
+            text += `📅 Fecha: ${fecha} | No: ${factura}\n`;
+            text += `💰 Total: *$${total}*\n\n`;
+            text += `🛒 *Artículos (*${parsedItems.length}):*\n`;
+
+            parsedItems.forEach((it, idx) => {
+                text += `• ${it.cant}x ${it.desc} - $${it.total.toFixed(2)} (${it.cat})\n`;
+            });
+
+            text += `\n_Registrado con Escáner Móvil Presupuesto JLG_`;
+
+            navigator.clipboard.writeText(text).then(() => {
+                alert('¡Resumen de factura copiado al portapapeles! Listo para pegar en WhatsApp.');
+            }).catch(err => {
+                prompt('Copia el resumen de factura:', text);
+            });
+        }
+
+        // INTEGRACIÓN DIRECTA CON GITHUB REST API
+        function getGitHubConfig() {
+            return {
+                repo: localStorage.getItem('jlg_gh_repo') || 'jgaitanm/presupuesto-familiar',
+                branch: localStorage.getItem('jlg_gh_branch') || 'main',
+                token: localStorage.getItem('jlg_gh_token') || ''
+            };
+        }
+
+        function openGitHubSyncModal() {
+            const cfg = getGitHubConfig();
+            document.getElementById('ghRepoInput').value = cfg.repo;
+            document.getElementById('ghBranchInput').value = cfg.branch;
+            document.getElementById('ghTokenInput').value = cfg.token;
+            document.getElementById('githubSyncModal').classList.remove('hidden');
+        }
+
+        function closeGitHubSyncModal() {
+            document.getElementById('githubSyncModal').classList.add('hidden');
+            document.getElementById('ghStatusMsg').classList.add('hidden');
+        }
+
+        function saveGitHubSettings() {
+            const repo = document.getElementById('ghRepoInput').value.trim();
+            const branch = document.getElementById('ghBranchInput').value.trim() || 'main';
+            const token = document.getElementById('ghTokenInput').value.trim();
+
+            localStorage.setItem('jlg_gh_repo', repo);
+            localStorage.setItem('jlg_gh_branch', branch);
+            localStorage.setItem('jlg_gh_token', token);
+
+            alert('Configuración de GitHub guardada en este navegador.');
+            closeGitHubSyncModal();
+        }
+
+        async function testGitHubConnection() {
+            const repo = document.getElementById('ghRepoInput').value.trim();
+            const token = document.getElementById('ghTokenInput').value.trim();
+            const status = document.getElementById('ghStatusMsg');
+
+            if (!repo || !token) {
+                alert('Ingresa el repositorio y el token para probar.');
+                return;
+            }
+
+            status.classList.remove('hidden');
+            status.innerHTML = 'Conectando con GitHub API...';
+
+            try {
+                const res = await fetch(`https://api.github.com/repos/${repo}`, {
+                    headers: {
+                        'Authorization': `token ${token}`,
+                        'Accept': 'application/vnd.github.v3+json'
+                    }
+                });
+
+                if (res.ok) {
+                    const d = await res.json();
+                    status.innerHTML = `<span class="text-emerald-400 font-bold">✓ Conexión exitosa con el repo: ${d.full_name} (Privado: ${d.private ? 'Sí' : 'No'})</span>`;
+                } else {
+                    status.innerHTML = `<span class="text-rose-400 font-bold">✗ Error GitHub API (${res.status}): Verifica token y permisos.</span>`;
+                }
+            } catch(e) {
+                status.innerHTML = `<span class="text-rose-400 font-bold">✗ Error de red: ${e}</span>`;
+            }
+        }
+
+        async function commitToGitHub(allReceipts, newReceipt) {
+            const cfg = getGitHubConfig();
+            if (!cfg.token || !cfg.repo) return;
+
+            const filePath = 'facturas_escaneadas_jpg.json';
+            const apiUrl = `https://api.github.com/repos/${cfg.repo}/contents/${filePath}?ref=${cfg.branch}`;
+
+            // 1. Obtener SHA del archivo actual si existe
+            let currentSha = null;
+            let existingData = [];
+            try {
+                const getRes = await fetch(apiUrl, {
+                    headers: {
+                        'Authorization': `token ${cfg.token}`,
+                        'Accept': 'application/vnd.github.v3+json'
+                    }
+                });
+                if (getRes.ok) {
+                    const fileObj = await getRes.json();
+                    currentSha = fileObj.sha;
+                    const contentStr = atob(fileObj.content.replace(/\s/g, ''));
+                    existingData = JSON.parse(decodeURIComponent(escape(contentStr)));
+                }
+            } catch(e) {}
+
+            // Combinar asegurando unicidad por comercio + factura + total
+            const merged = [...existingData];
+            const exists = merged.some(r => r.factura === newReceipt.factura && r.comercio === newReceipt.comercio);
+            if (!exists) {
+                merged.push(newReceipt);
+            }
+
+            const contentEncoded = btoa(unescape(encodeURIComponent(JSON.stringify(merged, null, 2))));
+            const putBody = {
+                message: `feat(recibos): registrar factura ${newReceipt.comercio} ${newReceipt.factura} ($${newReceipt.total.toFixed(2)}) desde móvil`,
+                content: contentEncoded,
+                branch: cfg.branch
+            };
+            if (currentSha) putBody.sha = currentSha;
+
+            const putRes = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/${filePath}`, {
+                method: 'PUT',
+                headers: {
+                    'Authorization': `token ${cfg.token}`,
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/vnd.github.v3+json'
+                },
+                body: JSON.stringify(putBody)
+            });
+
+            if (!putRes.ok) {
+                const errJson = await putRes.json();
+                throw new Error(errJson.message || 'Error en PUT GitHub');
+            }
+        }
+
+        // HISTORIAL COMBINADO (LOCAL STORAGE + SERVIDOR)
+        async function loadScannedHistory() {
+            const tbody = document.getElementById('historyTableBody');
+            let combined = [];
+
+            // 1. Cargar de servidor local si responde
+            if (isLocalBackend) {
+                try {
+                    const res = await fetch('/api/scanned-receipts');
+                    if (res.ok) {
+                        const data = await res.json();
+                        combined = data.receipts || [];
+                    }
+                } catch(e) {}
+            }
+
+            // 2. Fusionar con LocalStorage
+            const localList = getLocalStoredReceipts();
+            localList.forEach(loc => {
+                if (!combined.some(c => c.factura === loc.factura && c.comercio === loc.comercio)) {
+                    loc._source = '📱 LocalStorage (Móvil)';
+                    combined.push(loc);
+                }
+            });
+
+            document.getElementById('badgeScannedCount').innerText = combined.length;
+
+            if (combined.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="7" class="py-6 text-center text-slate-500">
+                            No hay facturas cargadas desde JPG todavía.
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            tbody.innerHTML = '';
+            combined.slice().reverse().forEach((rec, idx) => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-800/40 transition';
+                tr.innerHTML = `
+                    <td class="py-2.5 px-3 text-slate-200">${rec.fecha}</td>
+                    <td class="py-2.5 px-3 text-white font-bold">${rec.comercio}</td>
+                    <td class="py-2.5 px-3 text-slate-400 font-mono">${rec.factura}</td>
+                    <td class="py-2.5 px-3 text-slate-300">${(rec.items || []).length} artículos</td>
+                    <td class="py-2.5 px-3 text-right font-extrabold text-emerald-400 font-mono">$${Number(rec.total).toFixed(2)}</td>
+                    <td class="py-2.5 px-3 text-[11px] font-mono text-teal-400">
+                        ${rec._source || '💻 Servidor Local'}
+                    </td>
+                    <td class="py-2.5 px-3">
+                        <button type="button" onclick="loadReceiptIntoForm(${combined.length - 1 - idx})" class="text-teal-400 hover:underline text-[11px]">Cargar</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function loadReceiptIntoForm(idx) {
+            const list = getLocalStoredReceipts();
+            if (list[idx]) {
+                populateFormFromOcr(list[idx]);
+                window.scrollTo({ top: 200, behavior: 'smooth' });
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            document.getElementById('fieldFecha').value = new Date().toISOString().split('T')[0];
+            await detectEnvironment();
+            loadScannedHistory();
+        });
+    </script>
+</body>
+</html>
