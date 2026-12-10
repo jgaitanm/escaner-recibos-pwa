@@ -355,14 +355,20 @@
 
                 <!-- HISTORIAL RECIENTE DE FACTURAS ESCANEADAS -->
                 <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm space-y-3">
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
                         <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider font-mono flex items-center gap-1.5">
                             <span>📚</span> Historial de Facturas Escaneadas
                         </h4>
-                        <button type="button" onclick="loadScannedHistory()" class="text-[11px] font-mono text-teal-400 hover:underline">
-                            Refrescar
-                        </button>
+                        <div class="flex items-center gap-2">
+                            <button type="button" id="btnSyncAllGh" onclick="syncAllLocalToGitHub()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-mono font-bold transition flex items-center gap-1.5 shadow">
+                                <span>☁️</span> <span>Sincronizar Pendientes a GitHub</span>
+                            </button>
+                            <button type="button" onclick="loadScannedHistory()" class="text-[11px] font-mono text-teal-400 hover:underline px-1.5">
+                                Refrescar
+                            </button>
+                        </div>
                     </div>
+                    <div id="bulkSyncStatus" class="hidden text-xs font-mono p-2.5 rounded-lg bg-slate-950 border border-slate-800"></div>
                     <div class="overflow-x-auto custom-scrollbar">
                         <table class="w-full text-left text-xs font-mono">
                             <thead class="text-slate-400 border-b border-slate-800 select-none">
@@ -1385,6 +1391,123 @@
             }
         }
 
+        async function syncAllLocalToGitHub() {
+            const cfg = getGitHubConfig();
+            const statusBox = document.getElementById('bulkSyncStatus');
+            const btn = document.getElementById('btnSyncAllGh');
+
+            if (!cfg.token || !cfg.repo) {
+                alert('Configura primero tu repositorio y Token de GitHub para sincronizar.');
+                openGitHubSyncModal();
+                return;
+            }
+
+            const localList = getLocalStoredReceipts();
+            if (localList.length === 0) {
+                statusBox.classList.remove('hidden');
+                statusBox.innerHTML = '<span class="text-slate-400">No hay facturas guardadas localmente en este dispositivo para sincronizar.</span>';
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<span>⏳</span><span>Sincronizando...</span>';
+            statusBox.classList.remove('hidden');
+            statusBox.innerHTML = '<span class="text-blue-300">Consultando repositorio privado en GitHub...</span>';
+
+            const filePath = 'facturas_escaneadas_jpg.json';
+            const apiUrl = `https://api.github.com/repos/${cfg.repo}/contents/${filePath}?ref=${cfg.branch}&t=${Date.now()}`;
+
+            try {
+                let currentSha = null;
+                let existingData = [];
+
+                const getRes = await fetch(apiUrl, {
+                    headers: {
+                        'Authorization': `token ${cfg.token}`,
+                        'Accept': 'application/vnd.github.v3+json'
+                    }
+                });
+
+                if (getRes.status === 401 || getRes.status === 403) {
+                    throw new Error(`Token rechazado por GitHub (HTTP ${getRes.status}). Abre ⚙️ GitHub y actualiza tu PAT.`);
+                }
+
+                if (getRes.ok) {
+                    const fileObj = await getRes.json();
+                    currentSha = fileObj.sha;
+                    const contentStr = atob(fileObj.content.replace(/\s/g, ''));
+                    existingData = JSON.parse(decodeURIComponent(escape(contentStr)));
+                } else if (getRes.status !== 404) {
+                    const errJ = await getRes.json().catch(() => ({}));
+                    throw new Error(errJ.message || `Error HTTP ${getRes.status} al leer GitHub`);
+                }
+
+                const merged = [...existingData];
+                let addedCount = 0;
+
+                for (const loc of localList) {
+                    const cleanLoc = { ...loc };
+                    delete cleanLoc._source;
+                    delete cleanLoc._synced_gh;
+
+                    const exists = merged.some(r =>
+                        String(r.factura || '').trim() === String(cleanLoc.factura || '').trim() &&
+                        String(r.comercio || '').trim().toUpperCase() === String(cleanLoc.comercio || '').trim().toUpperCase() &&
+                        String(r.fecha || '').trim() === String(cleanLoc.fecha || '').trim()
+                    );
+                    if (!exists) {
+                        merged.push(cleanLoc);
+                        addedCount++;
+                    }
+                }
+
+                if (addedCount === 0) {
+                    localList.forEach(r => { r._synced_gh = true; });
+                    saveLocalStoredReceipts(localList);
+                    loadScannedHistory();
+                    statusBox.innerHTML = `<span class="text-emerald-400 font-bold">✓ Todas tus facturas locales (${localList.length}) ya estaban sincronizadas en GitHub.</span>`;
+                    return;
+                }
+
+                statusBox.innerHTML = `<span class="text-blue-300">Subiendo ${addedCount} factura(s) pendiente(s) a ${cfg.repo}...</span>`;
+
+                const contentEncoded = btoa(unescape(encodeURIComponent(JSON.stringify(merged, null, 2))));
+                const putBody = {
+                    message: `feat(recibos): sincronizar ${addedCount} factura(s) pendiente(s) desde móvil`,
+                    content: contentEncoded,
+                    branch: cfg.branch
+                };
+                if (currentSha) putBody.sha = currentSha;
+
+                const putRes = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/${filePath}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `token ${cfg.token}`,
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/vnd.github.v3+json'
+                    },
+                    body: JSON.stringify(putBody)
+                });
+
+                if (!putRes.ok) {
+                    const errJson = await putRes.json().catch(() => ({}));
+                    throw new Error(errJson.message || `Error HTTP ${putRes.status} al subir a GitHub`);
+                }
+
+                localList.forEach(r => { r._synced_gh = true; });
+                saveLocalStoredReceipts(localList);
+                loadScannedHistory();
+
+                statusBox.innerHTML = `<span class="text-emerald-400 font-bold">✓ ¡Listo! Se sincronizaron ${addedCount} factura(s) nueva(s) a tu repositorio privado (${merged.length} en total).</span>`;
+            } catch (err) {
+                console.error('Bulk sync error:', err);
+                statusBox.innerHTML = `<span class="text-rose-400 font-bold">✗ Error al sincronizar: ${err.message}</span>`;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<span>☁️</span> <span>Sincronizar Pendientes a GitHub</span>';
+            }
+        }
+
         // HISTORIAL COMBINADO (LOCAL STORAGE + SERVIDOR)
         async function loadScannedHistory() {
             const tbody = document.getElementById('historyTableBody');
@@ -1405,7 +1528,7 @@
             const localList = getLocalStoredReceipts();
             localList.forEach(loc => {
                 if (!combined.some(c => c.factura === loc.factura && c.comercio === loc.comercio)) {
-                    loc._source = '📱 LocalStorage (Móvil)';
+                    loc._source = loc._synced_gh ? '☁️ GitHub + Móvil' : '📱 Pendiente (LocalStorage)';
                     combined.push(loc);
                 }
             });
